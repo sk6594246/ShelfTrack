@@ -3,9 +3,6 @@ import { AppShell } from './components/layout/AppShell';
 import { Dashboard } from './pages/Dashboard';
 import { Inventory } from './pages/Inventory';
 import { Scan } from './pages/Scan';
-import { StockMap } from './pages/StockMap';
-import { ReceiveDock } from './pages/ReceiveDock';
-import { PickList } from './pages/PickList';
 import { ProductDetail } from './pages/ProductDetail';
 import { ProductForm } from './pages/ProductForm';
 import { Settings } from './pages/settings/Settings';
@@ -14,6 +11,7 @@ import { Masters } from './pages/masters/Masters';
 import { Documents } from './pages/documents/Documents';
 import { DocumentDetail } from './pages/documents/DocumentDetail';
 import { Login } from './pages/auth/Login';
+import { StockMap } from './pages/StockMap';
 import { isLoggedIn } from './lib/syncConfig';
 
 function RequireAuth({ children }: { children: React.ReactNode }) {
@@ -39,8 +37,6 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="inventory" element={<Inventory />} />
           <Route path="stock" element={<StockMap />} />
-          <Route path="receive" element={<ReceiveDock />} />
-          <Route path="pick" element={<PickList />} />
           <Route path="scan" element={<Scan />} />
           <Route path="masters" element={<Masters />} />
           <Route path="documents" element={<Documents />} />
