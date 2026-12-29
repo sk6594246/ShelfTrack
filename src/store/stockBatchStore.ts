@@ -1,6 +1,11 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { StockBatch, Location, Product } from '../types/inventory';
 import { getLocationById, getLocationsForProduct } from './mastersStore';
+import {
+  isD1Enabled,
+  d1SaveStockBatch,
+  d1SetStockBatches,
+} from '../lib/d1Api';
 
 /** Match batch.productId against normalized product id / sku / sourceId */
 export function productIdAliases(
@@ -169,6 +174,11 @@ export function receiveBatch(input: {
   const list = getBatches();
   list.push(batch);
   saveLocal(BATCHES_KEY, list);
+  if (isD1Enabled()) {
+    void d1SaveStockBatch({ ...batch }).catch((e) =>
+      console.warn('d1SaveStockBatch failed', e)
+    );
+  }
   return batch;
 }
 
@@ -208,6 +218,11 @@ export function issueFromLocation(
   }
 
   saveLocal(BATCHES_KEY, list);
+  if (isD1Enabled()) {
+    void d1SetStockBatches(list.map((b) => ({ ...b }))).catch((e) =>
+      console.warn('d1SetStockBatches failed', e)
+    );
+  }
   return { cogs };
 }
 
