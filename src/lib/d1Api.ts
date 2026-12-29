@@ -15,9 +15,7 @@ import {
 
 export { isD1Enabled, SYNC_FAIL_HINT };
 
-async function d1Request<
-  T
->(
+async function d1Request<T>(
   action: string,
   payload: Record<string, unknown> = {}
 ): Promise<T> {
@@ -27,11 +25,13 @@ async function d1Request<
   const session = getSession();
   const body: Record<string, unknown> = { action, ...payload };
 
+  // Attach session credentials unless caller already provided them
   if (session) {
     if (body.tenantId == null) body.tenantId = session.tenantId;
     if (body.pin == null) body.pin = session.pin;
     if (body.username == null) body.username = session.username;
   } else {
+    // Legacy fallback for register / early auth
     const tenant = getTenantConfig();
     if (tenant && body.tenantId == null) {
       body.tenantId = tenant.tenantId;
@@ -91,6 +91,7 @@ async function d1Request<
   return data as T;
 }
 
+/** Login with tenant + username + PIN. Saves session on success. */
 export async function d1LoginUser(
   tenantId: string,
   username: string,
@@ -123,6 +124,7 @@ export async function d1LoginUser(
   return session;
 }
 
+/** Register a new tenant + first admin user (one-time). */
 export async function d1RegisterTenant(
   tenantId: string,
   name: string,
@@ -179,6 +181,8 @@ export async function d1PushSnapshot(snapshot: Record<string, unknown>) {
   await d1Request('pushSnapshot', { snapshot });
 }
 
+// ---------- Entity helpers (live on action) ----------
+
 export async function d1GetProducts() {
   const data = await d1Request<{ products: any[] }>('getProducts');
   return data.products ?? [];
@@ -193,6 +197,26 @@ export async function d1DeleteProduct(id: string) {
   await d1Request('deleteProduct', { id });
 }
 
+export async function d1GetMovements(productId?: string) {
+  const data = await d1Request<{ movements: any[] }>('getMovements', {
+    productId: productId ?? null,
+  });
+  return data.movements ?? [];
+}
+
+export async function d1AdjustStock(
+  productId: string,
+  change: number,
+  reason?: string
+) {
+  const data = await d1Request<{ product: any }>('adjustStock', {
+    productId,
+    change,
+    reason,
+  });
+  return data.product;
+}
+
 export async function d1GetLocations() {
   const data = await d1Request<{ locations: any[] }>('getLocations');
   return data.locations ?? [];
@@ -201,6 +225,25 @@ export async function d1GetLocations() {
 export async function d1SaveLocation(location: Record<string, unknown>) {
   const data = await d1Request<{ location: any }>('saveLocation', { location });
   return data.location;
+}
+
+export async function d1DeleteLocation(id: string) {
+  await d1Request('deleteLocation', { id });
+}
+
+export async function d1GetLocationProducts(locationId?: string) {
+  const data = await d1Request<{ links: any[] }>('getLocationProducts', {
+    locationId: locationId ?? null,
+  });
+  return data.links ?? [];
+}
+
+export async function d1SetLocationProducts(
+  locationId: string,
+  links: { productId: string; weightage?: number }[],
+  productIds?: string[]
+) {
+  await d1Request('setLocationProducts', { locationId, links, productIds });
 }
 
 export async function d1GetCategories() {
@@ -213,6 +256,10 @@ export async function d1SaveCategory(category: Record<string, unknown>) {
   return data.category;
 }
 
+export async function d1DeleteCategory(id: string) {
+  await d1Request('deleteCategory', { id });
+}
+
 export async function d1GetPartners() {
   const data = await d1Request<{ partners: any[] }>('getPartners');
   return data.partners ?? [];
@@ -221,4 +268,37 @@ export async function d1GetPartners() {
 export async function d1SavePartner(partner: Record<string, unknown>) {
   const data = await d1Request<{ partner: any }>('savePartner', { partner });
   return data.partner;
+}
+
+export async function d1DeletePartner(id: string) {
+  await d1Request('deletePartner', { id });
+}
+
+export async function d1GetDocuments() {
+  const data = await d1Request<{ documents: any[] }>('getDocuments');
+  return data.documents ?? [];
+}
+
+export async function d1SaveDocument(document: Record<string, unknown>) {
+  const data = await d1Request<{ document: any }>('saveDocument', { document });
+  return data.document;
+}
+
+export async function d1GetStockBatches() {
+  const data = await d1Request<{ batches: any[] }>('getStockBatches');
+  return data.batches ?? [];
+}
+
+export async function d1SaveStockBatch(batch: Record<string, unknown>) {
+  const data = await d1Request<{ batch: any }>('saveStockBatch', { batch });
+  return data.batch;
+}
+
+/** Replace all tenant stock batches (full write-through after issue/transfer). */
+export async function d1SetStockBatches(batches: Record<string, unknown>[]) {
+  await d1Request('setStockBatches', { batches });
+}
+
+export async function d1DeleteStockBatch(id: string) {
+  await d1Request('deleteStockBatch', { id });
 }
