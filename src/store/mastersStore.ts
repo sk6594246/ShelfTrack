@@ -8,6 +8,10 @@ import {
   gasSetLocationProducts,
   type GasLocation,
 } from '../lib/gasApi';
+import {
+  isD1Enabled,
+  d1SetLocationProducts,
+} from '../lib/d1Api';
 import type {
   Location,
   Category,
@@ -311,6 +315,27 @@ export async function setProductsForLocation(
     return { locationId, productId, weightage };
   });
 
+  // Always keep local/mem in sync for offline UI
+  const others = loadLocal<LocationProduct[]>(LOCATION_PRODUCTS_KEY, []).filter(
+    (lp) => lp.locationId !== locationId
+  );
+  const next = [...others, ...links];
+  saveLocal(LOCATION_PRODUCTS_KEY, next);
+  memLocationProducts = next;
+
+  if (isD1Enabled()) {
+    // d1Api: (locationId, links, productIds?) — links drive inserts when present
+    await d1SetLocationProducts(
+      locationId,
+      links.map((lp) => ({
+        productId: lp.productId,
+        weightage: lp.weightage,
+      })),
+      productIds
+    );
+    return;
+  }
+
   if (isGasEnabled()) {
     await gasSetLocationProducts(
       locationId,
@@ -321,19 +346,7 @@ export async function setProductsForLocation(
         weightage: lp.weightage,
       }))
     );
-    const others = (memLocationProducts ?? []).filter(
-      (lp) => lp.locationId !== locationId
-    );
-    memLocationProducts = [...others, ...links];
-    return;
   }
-
-  const others = loadLocal<LocationProduct[]>(LOCATION_PRODUCTS_KEY, []).filter(
-    (lp) => lp.locationId !== locationId
-  );
-  const next = [...others, ...links];
-  saveLocal(LOCATION_PRODUCTS_KEY, next);
-  memLocationProducts = next;
 }
 
 export async function setProductsForLocationAndSync(
