@@ -175,7 +175,7 @@ export async function getMovements(productId?: string): Promise<StockMovement[]>
       const resolved = await resolveProduct(productId);
       if (resolved) gasId = gasWriteId(resolved);
     }
-    return gas.gasGetMovements(gasId);
+    return (await gas.gasGetMovements(gasId)) as StockMovement[];
   }
   const all = loadLocal<StockMovement[]>(MOVEMENTS_KEY, []);
   if (productId) {
@@ -203,8 +203,7 @@ export async function adjustStock(
       const saved = await gas.gasAdjustStock(
         gasWriteId(product),
         change,
-        reason,
-        product.sku
+        reason
       );
       const [normalized] = normalizeProductIds([saved as Product]);
       return normalized;
@@ -215,8 +214,7 @@ export async function adjustStock(
           const saved = await gas.gasAdjustStock(
             product.sku,
             change,
-            reason,
-            product.sku
+            reason
           );
           const [normalized] = normalizeProductIds([saved as Product]);
           return normalized;
@@ -253,7 +251,7 @@ export async function adjustStock(
 export async function getQRMapping(): Promise<QRMappingConfig> {
   if (isGasEnabled()) {
     const config = await gas.gasGetQRMapping();
-    return config ?? DEFAULT_QR_MAPPING;
+    return (config as QRMappingConfig | null | undefined) ?? DEFAULT_QR_MAPPING;
   }
   return loadLocal<QRMappingConfig>(QR_CONFIG_KEY, DEFAULT_QR_MAPPING);
 }
@@ -268,51 +266,31 @@ export async function saveQRMapping(config: QRMappingConfig): Promise<void> {
 
 export async function seedDemoData(): Promise<void> {
   if (isGasEnabled()) return;
-
-  const existing = await getProducts();
+  const existing = loadLocal<Product[]>(PRODUCTS_KEY, []);
   if (existing.length > 0) return;
 
-  const demo: Omit<Product, 'id' | 'createdAt' | 'updatedAt'>[] = [
+  const now = new Date().toISOString();
+  const demo: Product[] = [
     {
-      name: 'Wireless Mouse',
-      sku: 'WM-001',
-      barcode: '8901234567890',
-      category: 'Electronics',
-      location: 'Shelf A1',
-      quantity: 42,
-      reorderPoint: 10,
-      notes: 'Bluetooth 5.0',
+      id: uuidv4(),
+      name: 'Demo Rice 1kg',
+      sku: 'RICE-1KG',
+      quantity: 20,
+      category: 'Grocery',
+      location: '',
+      createdAt: now,
+      updatedAt: now,
     },
     {
-      name: 'USB-C Cable 2m',
-      sku: 'CABLE-USB-C-2M',
-      barcode: '8901234567891',
-      category: 'Accessories',
-      location: 'Shelf B3',
-      quantity: 8,
-      reorderPoint: 15,
-    },
-    {
-      name: 'Notebook A5',
-      sku: 'NB-A5-BLK',
-      category: 'Stationery',
-      location: 'Shelf C2',
-      quantity: 120,
-      reorderPoint: 30,
-    },
-    {
-      name: 'Mechanical Keyboard',
-      sku: 'KB-MECH-01',
-      barcode: '8901234567892',
-      category: 'Electronics',
-      location: 'Shelf A2',
-      quantity: 3,
-      reorderPoint: 5,
-      notes: 'Cherry MX Brown',
+      id: uuidv4(),
+      name: 'Demo Oil 1L',
+      sku: 'OIL-1L',
+      quantity: 12,
+      category: 'Grocery',
+      location: '',
+      createdAt: now,
+      updatedAt: now,
     },
   ];
-
-  for (const p of demo) {
-    await saveProduct(p);
-  }
+  saveLocal(PRODUCTS_KEY, demo);
 }
