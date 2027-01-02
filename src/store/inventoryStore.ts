@@ -21,11 +21,6 @@ function saveLocal<T>(key: string, value: T) {
   localStorage.setItem(key, JSON.stringify(value));
 }
 
-/**
- * GAS / Sheets sometimes returns multiple products with the same id.
- * When ids collide or are missing, use a stable unique id from sku (+ index).
- * original backend id is kept as sourceId for GAS write APIs.
- */
 export function normalizeProductIds(products: Product[]): Product[] {
   if (!products.length) return products;
 
@@ -58,7 +53,6 @@ export function normalizeProductIds(products: Product[]): Product[] {
   });
 }
 
-/** Resolve client productId (may be remapped SKU) to a Product */
 export async function resolveProduct(
   productId: string
 ): Promise<Product | undefined> {
@@ -71,12 +65,10 @@ export async function resolveProduct(
   );
 }
 
-/** Id to send to GAS for writes */
 function gasWriteId(product: Product): string {
   return product.sourceId || product.id;
 }
 
-// ---------- Products ----------
 export async function getProducts(): Promise<Product[]> {
   if (isGasEnabled()) {
     const list = await gas.gasGetProducts();
@@ -208,7 +200,6 @@ export async function adjustStock(
       const [normalized] = normalizeProductIds([saved as Product]);
       return normalized;
     } catch (err: unknown) {
-      // Retry with SKU if backend can resolve by SKU
       if (product.sku && gasWriteId(product) !== product.sku) {
         try {
           const saved = await gas.gasAdjustStock(
@@ -293,4 +284,13 @@ export async function seedDemoData(): Promise<void> {
     },
   ];
   saveLocal(PRODUCTS_KEY, demo);
+}
+
+/** Sync local product count (Settings status line; ignores GAS). */
+export function getLocalProductCount(): number {
+  try {
+    return loadLocal<Product[]>(PRODUCTS_KEY, []).length;
+  } catch {
+    return 0;
+  }
 }
