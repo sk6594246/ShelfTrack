@@ -149,7 +149,7 @@ export function ProductDetail() {
               on hand · SKU {product.sku || '—'}
             </div>
             <div className="mt-2">
-              <StatusBadge quantity={product.quantity} />
+              <StatusBadge quantity={product.quantity} reorderPoint={product.reorderPoint ?? 0} />
             </div>
           </div>
         </div>
@@ -250,8 +250,9 @@ export function ProductDetail() {
         <QRPrintModal
           open={showQR}
           onClose={() => setShowQR(false)}
-          payload={payloadToJson(buildProductQRPayload(product))}
+          payloadJson={payloadToJson(buildProductQRPayload(product))}
           title={product.name}
+          kind="product"
         />
       )}
     </div>
