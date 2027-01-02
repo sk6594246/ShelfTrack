@@ -158,7 +158,6 @@ export function getExpiryRiskValue(withinDays = 30): number {
 /** Inventory value ÷ average daily COGS over lookback (null if no COGS) */
 export function getDaysOfCover(lookbackDays = 30): number | null {
   const inv = getInventoryValue();
-  // Empty floor → no cover metric (Dashboard shows "—")
   if (inv <= 0) return null;
 
   const log = getProfitLog();
@@ -207,5 +206,31 @@ export function getOpsKpis(products: Product[]): {
     expiryRiskValue: getExpiryRiskValue(30),
     daysOfCover: getDaysOfCover(30),
     drafts: getOpenDraftsByType(),
+  };
+}
+
+/** Dashboard Shift board KPIs (alias with drafts.total). */
+export function getOpsKpiSnapshot(products: Product[]): {
+  marginPct: number;
+  deadStockCount: number;
+  expiryRiskValue: number;
+  daysOfCover: number | null;
+  drafts: { purchase: number; sale: number; transfer: number; adjust: number; total: number };
+} {
+  const base = getOpsKpis(products);
+  const d = base.drafts;
+  const purchase = d.purchase || 0;
+  const sale = d.sale || 0;
+  const transfer = d.transfer || 0;
+  const adjust = d.adjust || 0;
+  return {
+    ...base,
+    drafts: {
+      purchase,
+      sale,
+      transfer,
+      adjust,
+      total: purchase + sale + transfer + adjust,
+    },
   };
 }
