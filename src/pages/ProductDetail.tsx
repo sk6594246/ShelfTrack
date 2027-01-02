@@ -19,7 +19,6 @@ import {
   receiveBatch,
   issueFromLocation,
 } from '../store/stockBatchStore';
-import { getLocationsCached } from '../store/mastersStore';
 import { buildProductQRPayload, payloadToJson } from '../lib/qrPayload';
 import type { StockMovement } from '../types/inventory';
 
@@ -33,274 +32,228 @@ export function ProductDetail() {
   const [adjustReason, setAdjustReason] = useState('');
   const [adjustLocationId, setAdjustLocationId] = useState('');
   const [adjustError, setAdjustError] = useState<string | null>(null);
-  const [adjustBusy, setAdjustBusy] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [showPrint, setShowPrint] = useState(false);
+  const [showQR, setShowQR] = useState(false);
   const [movements, setMovements] = useState<StockMovement[]>([]);
 
   useEffect(() => {
-    if (!product?.id) return;
-    getMovements(product.id).then((list) => setMovements(list.slice(0, 8)));
-  }, [product?.id, product?.quantity]);
+    if (!id) return;
+    getMovements(id).then(setMovements).catch(() => setMovements([]));
+  }, [id, product?.quantity]);
 
-  const inLocations = useMemo(() => {
-    if (!product) return [];
-    // Add stock: only Masters-assigned bins (no assignment → cannot put away)
-    return getAssignedLocationsForProduct(product.id);
-  }, [product]);
-
-  const outLocations = useMemo(() => {
-    if (!product) return [];
-    return getFifoLocationsForProduct(product.id);
-  }, [product, product?.quantity]);
+  const assigned = useMemo(
+    () => (product ? getAssignedLocationsForProduct(product.id) : []),
+    [product]
+  );
+  const fifo = useMemo(
+    () => (product ? getFifoLocationsForProduct(product.id) : []),
+    [product]
+  );
 
   if (loading) {
     return (
-      <div className="flex flex-1 items-center justify-center p-8">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-indigo-600 border-t-transparent" />
+      <div className="p-6 text-sm" style={{ color: 'var(--st-muted)' }}>
+        Loading…
       </div>
     );
   }
-
   if (!product) {
     return (
-      <div className="p-8 text-center">
-        <p className="text-slate-600">Product not found</p>
-        <Link to="/inventory" className="mt-2 text-indigo-600 hover:underline">
+      <div className="p-6">
+        <p className="text-sm" style={{ color: 'var(--st-muted)' }}>
+          Product not found.
+        </p>
+        <Link to="/inventory" className="mt-2 inline-block text-sm font-semibold" style={{ color: 'var(--st-primary)' }}>
           Back to inventory
         </Link>
       </div>
     );
   }
 
-  async function handleAdjust(direction: 1 | -1) {
+  async function onAdjust(dir: 1 | -1) {
     setAdjustError(null);
-    if (!adjustLocationId) {
-      setAdjustError('Select a location');
-      return;
-    }
-    if (direction > 0 && getAssignedLocationsForProduct(product!.id).length === 0) {
-      setAdjustError(
-        'No bins assigned in Masters — assign locations before putting away stock'
-      );
-      return;
-    }
-    if (
-      direction > 0 &&
-      !getAssignedLocationsForProduct(product!.id).some((l) => l.id === adjustLocationId)
-    ) {
-      setAdjustError('Put-away location must be a Masters-assigned bin');
-      return;
-    }
-    setAdjustBusy(true);
+    const qty = Math.max(1, Math.floor(adjustQty) || 1);
+    const change = dir * qty;
     try {
-      const change = direction * Math.abs(adjustQty);
-      const reason =
-        adjustReason.trim() ||
-        (direction > 0 ? 'Manual in @ location' : 'Manual out @ location');
-
-      if (direction > 0) {
-        await changeStock(product!.id, change, reason);
+      if (dir > 0) {
+        if (!adjustLocationId) {
+          setAdjustError('Pick an assigned location to receive into');
+          return;
+        }
+        if (!assigned.some((l) => l.id === adjustLocationId)) {
+          setAdjustError('Location is not assigned to this product in Masters');
+          return;
+        }
         receiveBatch({
           productId: product!.id,
           locationId: adjustLocationId,
-          quantity: Math.abs(adjustQty),
+          quantity: qty,
+          unitCost: 0,
         });
       } else {
-        issueFromLocation(
-          product!.id,
-          adjustLocationId,
-          Math.abs(adjustQty)
-        );
-        await changeStock(product!.id, change, reason);
+        if (adjustLocationId) {
+          issueFromLocation(product!.id, adjustLocationId, qty);
+        }
       }
-
+      await changeStock(product!.id, change, adjustReason || (dir > 0 ? 'Receive' : 'Issue'));
       setShowAdjust(false);
       setAdjustQty(1);
       setAdjustReason('');
       setAdjustLocationId('');
-    } catch (err: unknown) {
-      setAdjustError(err instanceof Error ? err.message : 'Adjust failed');
-    } finally {
-      setAdjustBusy(false);
+    } catch (e) {
+      setAdjustError(e instanceof Error ? e.message : String(e));
     }
   }
 
-  async function handleDelete() {
+  async function onDelete() {
+    if (!confirm(`Delete ${product!.name}?`)) return;
     await remove(product!.id);
-    navigate('/inventory', { replace: true });
+    navigate('/inventory');
   }
 
+  const inLocations = assigned;
+
   return (
-    <div className="mx-auto w-full max-w-lg p-4 md:p-6">
-      <header className="mb-6 flex items-center justify-between">
-        <button type="button" onClick={() => navigate(-1)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
-          <ArrowLeft className="h-5 w-5" />
+    <div className="mx-auto max-w-lg px-4 pb-24 pt-4">
+      <div className="mb-4 flex items-center gap-2">
+        <Link
+          to="/inventory"
+          className="rounded-full p-2"
+          style={{ background: 'var(--st-surface)' }}
+        >
+          <ArrowLeft className="h-5 w-5" style={{ color: 'var(--st-text)' }} />
+        </Link>
+        <h1 className="flex-1 text-lg font-bold" style={{ color: 'var(--st-text)' }}>
+          {product.name}
+        </h1>
+        <button type="button" onClick={() => setShowQR(true)} className="rounded-full p-2" style={{ background: 'var(--st-surface)' }}>
+          <Printer className="h-5 w-5" style={{ color: 'var(--st-text)' }} />
         </button>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setShowPrint(true)} className="rounded-lg p-2 text-indigo-600 hover:bg-indigo-50" title="Print QR">
-            <Printer className="h-5 w-5" />
-          </button>
-          <Link to={`/products/${product.id}/edit`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
-            <Edit2 className="h-5 w-5" />
-          </Link>
-          <button type="button" onClick={() => setConfirmDelete(true)} className="rounded-lg p-2 text-red-500 hover:bg-red-50">
-            <Trash2 className="h-5 w-5" />
-          </button>
-        </div>
-      </header>
-
-      <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-        <div className="flex items-start gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
-            <Package className="h-7 w-7" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-xl font-bold text-slate-900">{product.name}</h1>
-            <p className="text-sm text-slate-500">SKU: {product.sku}</p>
-            <div className="mt-2">
-              <StatusBadge quantity={product.quantity} reorderPoint={product.reorderPoint} />
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-5 flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Quantity</p>
-            <p className="text-3xl font-bold text-slate-900">{product.quantity}</p>
-          </div>
-          <button type="button" onClick={() => setShowAdjust(true)} className="rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-700">
-            Adjust stock
-          </button>
-        </div>
-
-        <div className="mt-4 space-y-2">
-          <DetailRow label="Barcode" value={product.barcode} />
-          <DetailRow label="Custom ID" value={product.customId} />
-          <DetailRow label="Category" value={product.category} />
-          <DetailRow label="Location" value={product.location} />
-          <DetailRow label="Reorder point" value={String(product.reorderPoint)} />
-          {product.notes && <DetailRow label="Notes" value={product.notes} />}
-        </div>
+        <Link to={`/inventory/${product.id}/edit`} className="rounded-full p-2" style={{ background: 'var(--st-surface)' }}>
+          <Edit2 className="h-5 w-5" style={{ color: 'var(--st-text)' }} />
+        </Link>
+        <button type="button" onClick={onDelete} className="rounded-full p-2" style={{ background: 'var(--st-surface)' }}>
+          <Trash2 className="h-5 w-5 text-rose-500" />
+        </button>
       </div>
 
-      <section className="mb-6">
-        <h2 className="mb-2 text-sm font-semibold text-slate-700">Recent movements</h2>
-        {movements.length === 0 ? (
-          <p className="text-sm text-slate-400">No movements yet</p>
-        ) : (
-          <ul className="space-y-1.5">
-            {movements.map((m) => (
-              <li key={m.id} className="flex items-center justify-between rounded-lg bg-white px-3 py-2 text-sm ring-1 ring-slate-100">
-                <div>
-                  <span className={m.change > 0 ? 'font-medium text-green-600' : 'font-medium text-red-600'}>
-                    {m.change > 0 ? '+' : ''}{m.change}
-                  </span>
-                  {m.reason ? <span className="ml-2 text-slate-500">{m.reason}</span> : null}
-                </div>
-                <span className="text-xs text-slate-400">{new Date(m.createdAt).toLocaleString()}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      <div className="mb-4 rounded-2xl p-4" style={{ background: 'var(--st-surface)' }}>
+        <div className="flex items-start gap-3">
+          <div className="rounded-xl p-3" style={{ background: 'var(--st-primary-soft)' }}>
+            <Package className="h-6 w-6" style={{ color: 'var(--st-primary)' }} />
+          </div>
+          <div className="flex-1">
+            <div className="text-2xl font-bold" style={{ color: 'var(--st-text)' }}>
+              {product.quantity}
+            </div>
+            <div className="text-xs" style={{ color: 'var(--st-muted)' }}>
+              on hand · SKU {product.sku || '—'}
+            </div>
+            <div className="mt-2">
+              <StatusBadge quantity={product.quantity} />
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowAdjust(true)}
+          className="mt-4 w-full rounded-xl py-2.5 text-sm font-semibold text-white"
+          style={{ background: 'var(--st-primary)' }}
+        >
+          Adjust stock
+        </button>
+      </div>
 
       {showAdjust && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="text-lg font-semibold text-slate-900">Adjust stock</h3>
-            <p className="mt-1 text-sm text-slate-500">Current: {product.quantity} · location required</p>
-
-            <div className="mt-4 flex items-center justify-center gap-4">
-              <button type="button" onClick={() => setAdjustQty((q) => Math.max(1, q - 1))} className="rounded-full bg-slate-100 p-2">
-                <Minus className="h-5 w-5" />
-              </button>
-              <input type="number" min={1} value={adjustQty} onChange={(e) => setAdjustQty(Math.max(1, Number(e.target.value)))} className="w-20 rounded-lg border border-slate-200 py-2 text-center text-lg font-semibold" />
-              <button type="button" onClick={() => setAdjustQty((q) => q + 1)} className="rounded-full bg-slate-100 p-2">
-                <Plus className="h-5 w-5" />
-              </button>
-            </div>
-
-            <label className="mt-4 block text-xs font-semibold text-slate-500">Location *</label>
-            <select value={adjustLocationId} onChange={(e) => setAdjustLocationId(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm">
-              <option value="">Select location…</option>
-              <optgroup label="Put away (Masters assigned)">
+        <div className="mb-4 rounded-2xl border p-4" style={{ borderColor: 'var(--st-border)', background: 'var(--st-surface)' }}>
+          <p className="mb-2 text-sm font-semibold" style={{ color: 'var(--st-text)' }}>Adjust</p>
+          {inLocations.length === 0 ? (
+            <p className="mb-2 text-xs text-amber-600">
+              No locations assigned in Masters — receiving is blocked. Assign bins first.
+            </p>
+          ) : (
+            <label className="mb-2 block text-xs" style={{ color: 'var(--st-muted)' }}>
+              Location
+              <select
+                value={adjustLocationId}
+                onChange={(e) => setAdjustLocationId(e.target.value)}
+                className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+                style={{ borderColor: 'var(--st-border)', background: 'var(--st-bg)', color: 'var(--st-text)' }}
+              >
+                <option value="">Select…</option>
                 {inLocations.map((l) => (
-                  <option key={`in-${l.id}`} value={l.id}>
-                    {l.code ? `${l.name} (${l.code})` : l.name}
-                  </option>
+                  <option key={l.id} value={l.id}>{l.name}</option>
                 ))}
-              </optgroup>
-              {outLocations.length > 0 && (
-                <optgroup label="Remove (stock available)">
-                  {outLocations.map((row) => (
-                    <option key={`out-${row.location.id}`} value={row.location.id}>
-                      {row.location.name} — {row.available} avail
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-            {inLocations.length === 0 && (
-              <p className="mt-1 text-xs text-rose-600">
-                No bins assigned in Masters — cannot put away (Add) for this product.
-              </p>
-            )}
-
-            <input type="text" placeholder="Reason (optional)" value={adjustReason} onChange={(e) => setAdjustReason(e.target.value)} className="mt-3 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm" />
-
-            {adjustError ? <p className="mt-2 text-sm text-rose-600">{adjustError}</p> : null}
-
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" disabled={adjustBusy} onClick={() => handleAdjust(-1)} className="rounded-xl bg-red-50 py-2.5 font-medium text-red-700 hover:bg-red-100 disabled:opacity-60">
-                Remove
-              </button>
-              <button type="button" disabled={adjustBusy} onClick={() => handleAdjust(1)} className="rounded-xl bg-green-50 py-2.5 font-medium text-green-700 hover:bg-green-100 disabled:opacity-60">
-                Add
-              </button>
-            </div>
-            <button type="button" onClick={() => { setShowAdjust(false); setAdjustError(null); }} className="mt-3 w-full py-2 text-sm text-slate-500">
+              </select>
+            </label>
+          )}
+          <label className="mb-2 block text-xs" style={{ color: 'var(--st-muted)' }}>
+            Qty
+            <input
+              type="number"
+              min={1}
+              value={adjustQty}
+              onChange={(e) => setAdjustQty(Number(e.target.value))}
+              className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+              style={{ borderColor: 'var(--st-border)', background: 'var(--st-bg)', color: 'var(--st-text)' }}
+            />
+          </label>
+          <label className="mb-2 block text-xs" style={{ color: 'var(--st-muted)' }}>
+            Reason
+            <input
+              value={adjustReason}
+              onChange={(e) => setAdjustReason(e.target.value)}
+              className="mt-1 w-full rounded-xl border px-3 py-2 text-sm"
+              style={{ borderColor: 'var(--st-border)', background: 'var(--st-bg)', color: 'var(--st-text)' }}
+            />
+          </label>
+          {adjustError && <p className="mb-2 text-xs text-rose-600">{adjustError}</p>}
+          <div className="flex gap-2">
+            <button type="button" onClick={() => onAdjust(1)} className="flex-1 rounded-xl py-2 text-sm font-semibold text-white" style={{ background: 'var(--st-primary)' }}>
+              <Plus className="mr-1 inline h-4 w-4" /> Receive
+            </button>
+            <button type="button" onClick={() => onAdjust(-1)} className="flex-1 rounded-xl py-2 text-sm font-semibold" style={{ background: 'var(--st-primary-soft)', color: 'var(--st-primary)' }}>
+              <Minus className="mr-1 inline h-4 w-4" /> Issue
+            </button>
+            <button type="button" onClick={() => setShowAdjust(false)} className="rounded-xl px-3 text-sm" style={{ color: 'var(--st-muted)' }}>
               Cancel
             </button>
           </div>
-        </div>
-      )}
-
-      {confirmDelete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl">
-            <h3 className="text-lg font-semibold text-slate-900">Delete product?</h3>
-            <p className="mt-2 text-sm text-slate-600">
-              This will permanently remove <strong>{product.name}</strong> and its history.
+          {fifo.length > 0 && (
+            <p className="mt-2 text-[11px]" style={{ color: 'var(--st-muted)' }}>
+              FIFO stock at: {fifo.map((f) => f.location.name).join(', ')}
             </p>
-            <div className="mt-5 grid grid-cols-2 gap-3">
-              <button type="button" onClick={() => setConfirmDelete(false)} className="rounded-xl bg-slate-100 py-2.5 font-medium text-slate-700">Cancel</button>
-              <button type="button" onClick={handleDelete} className="rounded-xl bg-red-600 py-2.5 font-medium text-white">Delete</button>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
-      {showPrint && (
+      <h2 className="mb-2 text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--st-muted)' }}>
+        Recent movements
+      </h2>
+      <ul className="space-y-2">
+        {movements.slice(0, 20).map((m) => (
+          <li key={m.id} className="rounded-xl px-3 py-2 text-sm" style={{ background: 'var(--st-surface)' }}>
+            <span className={m.change >= 0 ? 'text-emerald-600' : 'text-rose-600'}>
+              {m.change >= 0 ? '+' : ''}{m.change}
+            </span>
+            <span className="ml-2" style={{ color: 'var(--st-muted)' }}>{m.reason || '—'}</span>
+            <span className="float-right text-[11px]" style={{ color: 'var(--st-muted)' }}>
+              {m.createdAt.slice(0, 16).replace('T', ' ')}
+            </span>
+          </li>
+        ))}
+        {movements.length === 0 && (
+          <li className="text-sm" style={{ color: 'var(--st-muted)' }}>No movements yet</li>
+        )}
+      </ul>
+
+      {showQR && (
         <QRPrintModal
-          open={showPrint}
-          onClose={() => setShowPrint(false)}
-          payloadJson={payloadToJson(buildProductQRPayload(product))}
+          open={showQR}
+          onClose={() => setShowQR(false)}
+          payload={payloadToJson(buildProductQRPayload(product))}
           title={product.name}
-          subtitle={product.sku}
-          kind="Product"
         />
       )}
-    </div>
-  );
-}
-
-function DetailRow({ label, value }: { label: string; value?: string }) {
-  if (!value) return null;
-  return (
-    <div className="flex justify-between gap-4 text-sm">
-      <span className="text-slate-500">{label}</span>
-      <span className="text-right font-medium text-slate-900">{value}</span>
     </div>
   );
 }
