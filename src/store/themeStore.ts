@@ -5,15 +5,16 @@ export type ThemeMode = 'day' | 'night';
 const MODE_KEY = 'st-theme-mode';
 const ACCENT_KEY = 'st-accent';
 
+/** Hex colors shown in Settings accent picker */
 export const ACCENT_PRESETS = [
-  { id: 'indigo', label: 'Indigo', hex: '#4f46e5' },
-  { id: 'blue', label: 'Blue', hex: '#2563eb' },
-  { id: 'teal', label: 'Teal', hex: '#0d9488' },
-  { id: 'emerald', label: 'Emerald', hex: '#059669' },
-  { id: 'amber', label: 'Amber', hex: '#d97706' },
-  { id: 'rose', label: 'Rose', hex: '#e11d48' },
-  { id: 'violet', label: 'Violet', hex: '#7c3aed' },
-  { id: 'slate', label: 'Slate', hex: '#475569' },
+  '#4f46e5',
+  '#2563eb',
+  '#0d9488',
+  '#059669',
+  '#d97706',
+  '#e11d48',
+  '#7c3aed',
+  '#475569',
 ] as const;
 
 export function getThemeMode(): ThemeMode {
